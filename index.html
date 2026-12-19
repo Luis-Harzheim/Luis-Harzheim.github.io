@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#070707" />
+    <meta name="description" content="A better morning starts with one opponent: yesterday you." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/public/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/styles.css?v=dev" />
+    <title>WakeBattle — You vs You</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar" id="topbar">
+        <a class="brand" href="#home" aria-label="WakeBattle home">
+          <span class="brand-mark" aria-hidden="true">$</span>
+          <span>WAKE<span class="brand-light">BATTLE</span></span>
+        </a>
+        <div class="topbar-right">
+          <span class="live-label"><span class="live-dot"></span> YOUR DAILY RESET</span>
+          <button class="avatar-button" id="profileShortcut" aria-label="Open profile">L</button>
+        </div>
+      </header>
+
+      <div class="browser-notice" id="browserNotice" role="status">
+        <span class="notice-icon" aria-hidden="true">!</span>
+        <span><strong>Browser build:</strong> keep this tab active and open at alarm time; the browser can suspend it. Reliable lock-screen alarms need the native app.</span>
+        <button class="notice-close" id="dismissNotice" aria-label="Dismiss notice">×</button>
+      </div>
+
+      <main id="app" tabindex="-1">
+        <div class="loading-state">Loading your next move<span class="loading-dots">...</span></div>
+      </main>
+
+      <nav class="bottom-nav" aria-label="Main navigation" id="bottomNav">
+        <button class="nav-item is-active" data-view="home" aria-current="page">
+          <span class="nav-icon" aria-hidden="true"></span><span>Today</span>
+        </button>
+        <button class="nav-item" data-view="missions">
+          <span class="nav-icon" aria-hidden="true"></span><span>Missions</span>
+        </button>
+        <button class="nav-item" data-view="progress">
+          <span class="nav-icon" aria-hidden="true"></span><span>Progress</span>
+        </button>
+        <button class="nav-item" data-view="profile">
+          <span class="nav-icon" aria-hidden="true"></span><span>Profile</span>
+        </button>
+      </nav>
+    </div>
+
+    <div id="modalRoot"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/app.js?v=dev"></script>
+  </body>
+</html>

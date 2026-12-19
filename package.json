@@ -1,0 +1,17 @@
+{
+  "name": "wakebattle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "YOU VS YOU — a personal morning challenge app",
+  "scripts": {
+    "start": "node server.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
+    "publish:watch": "node scripts/publish-watch.mjs",
+    "test": "node --test",
+    "verify:model": "node scripts/verify-model.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.4.0"
+  }
+}
