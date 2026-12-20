@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WakeBattle</string>
+    <string name="title_activity_main">WakeBattle</string>
+    <string name="package_name">com.wakebattle.app</string>
+    <string name="custom_url_scheme">com.wakebattle.app</string>
+</resources>

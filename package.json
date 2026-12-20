@@ -10,13 +10,17 @@
     "build:pages": "node scripts/build-pages.mjs",
     "publish:watch": "node scripts/publish-watch.mjs",
     "test": "node --test",
-    "verify:model": "node scripts/verify-model.mjs"
+    "verify:model": "node scripts/verify-model.mjs",
+    "build:android": "npm run build:pages && npx cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "@mediapipe/tasks-vision": "1.4.0",
     "firebase": "^13.5.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "esbuild": "^0.28.2"
   }
 }

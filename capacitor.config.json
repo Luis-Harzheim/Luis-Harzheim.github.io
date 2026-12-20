@@ -1,0 +1,7 @@
+{
+  "appId": "com.wakebattle.app",
+  "appName": "WakeBattle",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
