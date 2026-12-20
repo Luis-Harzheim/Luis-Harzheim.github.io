@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="124" fill="#070707"/>
-  <circle cx="256" cy="256" r="175" fill="#11100f" stroke="#bda47e" stroke-width="16"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#bda47e" stroke-opacity=".2" stroke-width="5"/>
-  <text x="256" y="321" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="210" fill="#d1b58a">$</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">WakeBattle</title>
+  <rect width="512" height="512" rx="116" fill="#080808"/>
+  <path d="M256 42 432 112v122c0 111-68 191-176 236C148 425 80 345 80 234V112L256 42Z" fill="#11100f" stroke="#c5a77a" stroke-width="13"/>
+  <path d="M142 174h29l22 110 30-83h27l30 83 22-110h29l-34 160h-29l-31-85-31 85h-29l-35-160Z" fill="#eee9df"/>
+  <path d="M149 350h214M184 371h144" stroke="#c5a77a" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="256" cy="108" r="10" fill="#c5a77a"/>
 </svg>
