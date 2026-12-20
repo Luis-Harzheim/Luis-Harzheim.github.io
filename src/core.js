@@ -96,6 +96,8 @@ export function normalizeState(candidate) {
   const completions = Array.isArray(safe.completions) ? safe.completions.filter(item => item && typeof item.id === 'string' && typeof item.date === 'string') : [];
   return {
     profile: { name: typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 28) : 'Athlete' },
+    pair: safe.pair && typeof safe.pair.id === 'string' && typeof safe.pair.uid === 'string'
+      ? { id: safe.pair.id.slice(0, 24), uid: safe.pair.uid.slice(0, 128) } : null,
     alarms: alarms.map(item => {
       const exerciseId = EXERCISES.some(ex => ex.id === item.exerciseId) ? item.exerciseId : 'pushups';
       const ex = EXERCISES.find(entry => entry.id === exerciseId);
@@ -108,6 +110,8 @@ export function normalizeState(candidate) {
         exerciseId,
         target: Math.min(maxTarget, Math.max(1, Number(item.target) || ex.base)),
         enabled: item.enabled !== false,
+        shareWithPartner: Boolean(item.shareWithPartner),
+        completionMode: item.completionMode === 'both' ? 'both' : 'solo',
       };
     }),
     completions: completions.map(item => ({

@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+execFileSync(process.execPath, [resolve(root, 'scripts/build-client.mjs')], { cwd: root, stdio: 'inherit' });
 const output = resolve(root, 'dist');
 if (output !== resolve(root, 'dist') || !output.startsWith(`${root}${sep}`)) {
   throw new Error('Refusing to build outside the project dist directory.');
@@ -22,7 +24,7 @@ async function listFiles(path) {
 
 const versionedInputs = [
   'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'sw.js',
-  'src', 'public', 'scripts/build-pages.mjs', 'package.json', 'package-lock.json',
+  'src', 'public', 'scripts/build-pages.mjs', 'scripts/build-client.mjs', 'package.json', 'package-lock.json',
 ];
 const digest = createHash('sha256');
 for (const input of versionedInputs) {

@@ -1,0 +1,29 @@
+{
+  "rules": {
+    "pairs": {
+      "$pairId": {
+        ".read": "auth != null && (data.child('owner').val() == auth.uid || data.child('partner').val() == auth.uid)",
+        ".write": "auth != null && !data.exists() && newData.child('owner').val() == auth.uid",
+        "owner": {
+          ".validate": "newData.isString()"
+        },
+        "partner": {
+          ".write": "auth != null && !data.exists() && newData.val() == auth.uid && root.child('pairs').child($pairId).child('owner').val() != auth.uid",
+          ".validate": "newData.isString()"
+        },
+        "alarm": {
+          ".write": "auth != null && (root.child('pairs').child($pairId).child('owner').val() == auth.uid || root.child('pairs').child($pairId).child('partner').val() == auth.uid)",
+          ".validate": "newData.hasChildren(['time', 'weekdays', 'exerciseId', 'target', 'enabled', 'completionMode', 'updatedAt']) && newData.child('time').isString() && newData.child('exerciseId').isString() && newData.child('target').isNumber() && newData.child('enabled').isBoolean() && (newData.child('completionMode').val() == 'solo' || newData.child('completionMode').val() == 'both')"
+        },
+        "sessions": {
+          "$date": {
+            "$uid": {
+              ".write": "auth != null && $uid == auth.uid && (root.child('pairs').child($pairId).child('owner').val() == auth.uid || root.child('pairs').child($pairId).child('partner').val() == auth.uid)",
+              ".validate": "newData.hasChildren(['completedAt']) && newData.child('completedAt').isString()"
+            }
+          }
+        }
+      }
+    }
+  }
+}

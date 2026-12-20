@@ -2,6 +2,7 @@ import { EXERCISES, DAY_LABELS, STORAGE_KEY, awardFor, formatDuration, getLevel,
 import { createPoseCamera } from './camera.js';
 import { freezeCameraProgress, updatePoseReadiness } from './camera-session.js';
 import { createCycleCounter, readPoseCue, updateCycleCounter } from './motion.js';
+import { createPair, getDeviceIdentity, joinPair, markPairComplete, publishSharedAlarm, removeSharedAlarm, subscribeToPair } from './pair-sync.js';
 
 const app = document.querySelector('#app');
 const modalRoot = document.querySelector('#modalRoot');
@@ -28,6 +29,8 @@ let deferredInstallPrompt = null;
 let serviceWorkerRegistration = null;
 let serviceWorkerWasControlling = Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller);
 let updateReloadPending = false;
+let pairUnsubscribe = null;
+let waitingPairDate = '';
 
 const CAMERA_EXERCISES = new Set(['pushups', 'squats', 'burpees', 'jumping-jacks', 'plank', 'situps']);
 
@@ -43,6 +46,62 @@ function safeRemove(key) { try { localStorage.removeItem(key); } catch { /* stor
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch { showToast('This browser could not save your progress. Check available storage.'); }
+}
+
+function attachPairSync() {
+  pairUnsubscribe?.();
+  pairUnsubscribe = null;
+  if (!state.pair) return;
+  const pairId = state.pair.id;
+  void getDeviceIdentity().then(() => {
+    if (state.pair?.id !== pairId) return;
+    pairUnsubscribe = subscribeToPair(pairId, pair => {
+      const shared = pair.alarm;
+      if (shared && typeof shared.time === 'string') {
+        const local = {
+          id: `pair:${pairId}`, time: shared.time, weekdays: Array.isArray(shared.weekdays) ? shared.weekdays : [],
+          oneTimeAt: shared.oneTimeAt || '', exerciseId: shared.exerciseId, target: shared.target,
+          enabled: shared.enabled !== false, shareWithPartner: true, completionMode: shared.completionMode === 'both' ? 'both' : 'solo',
+        };
+        const index = state.alarms.findIndex(item => item.id === local.id);
+        if (index >= 0) state.alarms[index] = local; else state.alarms.push(local);
+        saveState();
+        if (activeView === 'alarms' || activeView === 'profile') render();
+      } else {
+        const previousCount = state.alarms.length;
+        state.alarms = state.alarms.filter(item => item.id !== `pair:${pairId}`);
+        if (state.alarms.length !== previousCount) { saveState(); if (activeView === 'alarms' || activeView === 'profile') render(); }
+      }
+      if (waitingPairDate && Object.keys(pair.sessions?.[waitingPairDate] || {}).length >= 2) finishWaitingPair();
+    }, error => showToast(`Pair connection lost: ${error.message}`));
+  }).catch(error => showToast(`Pair sign-in failed: ${error.message}`));
+}
+
+function finishWaitingPair() {
+  if (!waitingPairDate || !ringingAlarm) return;
+  waitingPairDate = '';
+  stopRingtone();
+  ringingAlarm = null;
+  ringBannerVisible = false;
+  safeRemove('wakebattle:pending');
+  modalRoot.innerHTML = `<div class="modal-backdrop"><section class="modal session-modal" role="dialog" aria-modal="true"><div class="success-mark">✓</div><div class="session-kicker">BOTH SHOWED UP</div><h2>You kept the promise together.</h2><p class="session-target">Your shared challenge is complete.</p><div class="modal-actions" style="justify-content:center"><button class="primary-button" data-action="finish-success">Carry that energy ${svg('arrow')}</button></div></section></div>`;
+  render();
+}
+
+async function createPairForDevice() {
+  try {
+    const code = await createPair();
+    state.pair = { id: code, uid: await getDeviceIdentity() };
+    saveState(); attachPairSync(); render(); showToast('Pair created. Share the invite code with your friend.');
+  } catch (error) { showToast(`Could not create pair: ${error.message}`); }
+}
+
+async function joinPairForDevice() {
+  try {
+    const result = await joinPair(document.querySelector('#pairCode')?.value || '');
+    state.pair = { id: result.code, uid: result.uid };
+    saveState(); attachPairSync(); render(); showToast('You are linked. Shared alarms will appear on both phones.');
+  } catch (error) { showToast(`Could not join pair: ${error.message}`); }
 }
 
 function id() {
@@ -214,7 +273,8 @@ function renderAlarms() {
   return `<div class="alarm-list">${state.alarms.map(alarm => {
     const ex = exercise(alarm.exerciseId);
     const days = alarm.weekdays.length ? DAY_LABELS.map((day, index) => `<span class="day-chip-mini ${alarm.weekdays.includes(index) ? 'is-selected' : ''}">${day[0]}</span>`).join('') : `<span class="day-chip-mini is-selected">${escapeHtml(scheduleLabel(alarm))}</span>`;
-    return `<article class="card alarm-row"><div><div class="alarm-row-main"><span class="alarm-row-time">${escapeHtml(alarm.time)}</span><div><div class="alarm-row-name">${escapeHtml(targetLabel(alarm.exerciseId, alarm.target))}</div><div class="alarm-row-desc">${escapeHtml(ex.focus)} · LOCAL DEVICE</div></div></div><div class="alarm-days">${days}</div></div><div class="row-actions"><button class="icon-button" data-action="edit-alarm" data-id="${escapeHtml(alarm.id)}" aria-label="Edit ${escapeHtml(alarm.time)} alarm">✎</button><button class="icon-button" data-action="delete-alarm" data-id="${escapeHtml(alarm.id)}" aria-label="Delete ${escapeHtml(alarm.time)} alarm">×</button></div><input class="switch" type="checkbox" data-action="toggle-alarm" data-id="${escapeHtml(alarm.id)}" ${alarm.enabled ? 'checked' : ''} aria-label="Toggle ${escapeHtml(alarm.time)} alarm"></article>`;
+      const ownerTag = alarm.shareWithPartner ? ` · ${alarm.completionMode === 'both' ? 'BOTH MUST FINISH' : 'SHARED'}` : ' · LOCAL DEVICE';
+      return `<article class="card alarm-row"><div><div class="alarm-row-main"><span class="alarm-row-time">${escapeHtml(alarm.time)}</span><div><div class="alarm-row-name">${escapeHtml(targetLabel(alarm.exerciseId, alarm.target))}</div><div class="alarm-row-desc">${escapeHtml(ex.focus + ownerTag)}</div></div></div><div class="alarm-days">${days}</div></div><div class="row-actions"><button class="icon-button" data-action="edit-alarm" data-id="${escapeHtml(alarm.id)}" aria-label="Edit ${escapeHtml(alarm.time)} alarm">✎</button><button class="icon-button" data-action="delete-alarm" data-id="${escapeHtml(alarm.id)}" aria-label="Delete ${escapeHtml(alarm.time)} alarm">×</button></div><input class="switch" type="checkbox" data-action="toggle-alarm" data-id="${escapeHtml(alarm.id)}" ${alarm.enabled ? 'checked' : ''} aria-label="Toggle ${escapeHtml(alarm.time)} alarm"></article>`;
   }).join('')}</div>`;
 }
 
@@ -255,6 +315,7 @@ function renderProfile() {
   app.innerHTML = `<section class="page">
     <div class="page-heading"><div><div class="eyebrow">THIS IS YOUR SPACE</div><h1>Keep it personal.</h1></div><p>Your name, alarms, progress and camera analysis stay on this device. Camera access is requested only when you start a camera mission.</p></div>
     <div class="profile-grid">
+      <article class="card profile-card pair-card"><div class="section-kicker">WAKEBATTLE / TWO PERSON MODE</div><h2 class="section-title" style="margin:14px 0 8px">${state.pair ? 'Your private arena is linked.' : 'Link your private arenas.'}</h2><p class="privacy-copy">${state.pair ? 'Share this one-time pair code with your friend. Your shared alarm and completion status sync; camera frames and rep-by-rep data stay on each phone.' : 'Create a private pair code on one phone, then enter it on the other. Pairing uses anonymous device accounts; no email address is needed.'}</p>${state.pair ? `<div class="pair-code"><code>${escapeHtml(state.pair.id)}</code><button class="secondary-button" data-action="copy-pair">Copy invite code</button></div><button class="danger-button" data-action="leave-pair">Unlink this device</button>` : `<div class="pair-actions"><button class="primary-button" data-action="create-pair">Create pair code</button><label class="field-label" for="pairCode">Friend’s code</label><div class="profile-form-row"><input class="text-input" id="pairCode" maxlength="24" placeholder="24-character code" autocomplete="off"><button class="secondary-button" data-action="join-pair">Join</button></div></div>`}</article>
       <article class="card profile-card"><div class="profile-head"><div class="profile-avatar">${escapeHtml(initials(state.profile.name))}</div><div><h2>${escapeHtml(state.profile.name)}</h2><p>YOU VS YOU · ACTIVE SINCE TODAY</p></div></div><form id="profileForm"><label class="field-label" for="profileName">Your name</label><div class="profile-form-row"><input class="text-input" id="profileName" name="name" maxlength="28" value="${escapeHtml(state.profile.name)}" autocomplete="name" required><button class="primary-button" type="submit">Save</button></div></form></article>
       <article class="card profile-card install-card"><div class="section-kicker">WAKEBATTLE / ON YOUR PHONE</div><h2 class="section-title" style="margin:14px 0 8px">Keep the arena close.</h2><p class="privacy-copy">Add WakeBattle to your Home Screen. Your alarms and progress stay on this device; app updates arrive automatically after publication.</p><button class="primary-button install-app-button" data-action="install-app" ${isAppInstalled() ? 'disabled' : ''}>${isAppInstalled() ? 'Already on this device' : 'Install WakeBattle'} ${svg('arrow')}</button><p class="install-hint">${isAppInstalled() ? 'You are using the installed app.' : 'Open the shared secure link on your phone, then add it to your Home Screen.'}</p></article>
       <article class="card profile-card"><div class="section-kicker">APP SETTINGS</div><div class="preference-row"><div><strong>Alarm sound</strong><p>Play a repeating tone while WakeBattle is open at alarm time.</p></div><input class="switch" type="checkbox" data-action="toggle-sound" ${state.settings.sound ? 'checked' : ''} aria-label="Toggle alarm sound"></div><div class="preference-row"><div><strong>Private by default</strong><p>Video frames are analyzed on this device, never recorded, saved or uploaded. WakeBattle blocks external connections.</p></div><span style="color:var(--acid);font-size:12px">ON DEVICE</span></div></article>
@@ -352,6 +413,8 @@ function openAlarmForm(alarm = null) {
       <div class="form-field"><label class="field-label" for="alarmTarget">Target</label><input class="text-input" type="number" id="alarmTarget" name="target" min="1" max="${ex.unit === 'seconds' ? 600 : 500}" value="${escapeHtml(alarm?.target || ex.base)}" required><div class="form-help" id="targetHelp">${ex.unit === 'seconds' ? 'Seconds on the plank.' : ex.unit === 'solved' ? 'Correct sums to solve.' : 'Count each rep honestly.'}</div></div>
       <div class="form-field"><label class="field-label" for="alarmRepeat">Repeat</label><div class="day-picker" role="group" aria-label="Repeat days">${DAY_LABELS.map((day, index) => `<button class="day-toggle ${selectedDays.includes(index) ? 'is-selected' : ''}" type="button" data-action="toggle-day" data-day="${index}" aria-pressed="${selectedDays.includes(index)}">${day[0]}</button>`).join('')}</div><div class="form-help">Choose days or leave all off for a one-time alarm.</div></div>
       <div class="form-field full" id="oneTimeField" ${selectedDays.length ? 'hidden' : ''}><label class="field-label" for="oneTimeAt">One-time date</label><input class="text-input" type="datetime-local" id="oneTimeAt" name="oneTimeAt" value="${escapeHtml(dateValue)}"></div>
+      <label class="form-field full pair-alarm-option"><span class="field-label">Shared challenge</span><span class="form-help">${state.pair ? 'Keep the same time and mission on both phones.' : 'Link your friend in Profile first to share this alarm.'}</span><input type="checkbox" name="shareWithPartner" ${alarm?.shareWithPartner && state.pair ? 'checked' : ''} ${state.pair ? '' : 'disabled'}> Share this alarm with my partner</label>
+      <div class="form-field full"><label class="field-label" for="completionMode">When does the alarm stop?</label><select class="select-input" id="completionMode" name="completionMode"><option value="solo" ${(alarm?.completionMode || 'solo') === 'solo' ? 'selected' : ''}>After I finish my challenge</option><option value="both" ${alarm?.completionMode === 'both' ? 'selected' : ''}>Only after we both finish</option></select><div class="form-help">The two-person option needs a shared alarm and an active connection on both phones.</div></div>
     </div><div class="form-help" style="margin-top:14px">Browser build reminder: keep this tab active and open at wake-up time. The browser may suspend it in the background.</div><div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Cancel</button><button class="primary-button" type="submit">${alarm ? 'Save changes' : 'Set alarm'} ${svg('arrow')}</button></div></form></section></div>`;
   document.querySelector('#alarmTime').focus();
 }
@@ -833,6 +896,13 @@ function completeMission(result) {
   }
   saveState();
   activeSession = null;
+  if (session.alarmId && ringingAlarm?.completionMode === 'both' && ringingAlarm.shareWithPartner && state.pair) {
+    waitingPairDate = localDateKey();
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="modal session-modal" role="dialog" aria-modal="true"><div class="success-mark">✓</div><div class="session-kicker">YOUR CHALLENGE COMPLETE</div><h2>Now it’s their turn.</h2><p class="session-target">Your alarm stays on until your partner finishes.</p></section></div>`;
+    void markPairComplete(state.pair.id, waitingPairDate).then(bothDone => { if (bothDone) finishWaitingPair(); }).catch(error => showToast(`Could not sync completion: ${error.message}`));
+    render();
+    return;
+  }
   stopRingtone();
   ringingAlarm = null;
   ringBannerVisible = false;
@@ -880,10 +950,16 @@ function saveAlarm(form) {
       return;
     }
   }
-  const alarm = { id: editingAlarmId || id(), time, weekdays: [...selectedDays], oneTimeAt, exerciseId, target, enabled: true };
+  const shareWithPartner = data.get('shareWithPartner') === 'on';
+  const completionMode = data.get('completionMode') === 'both' ? 'both' : 'solo';
+  if (completionMode === 'both' && (!shareWithPartner || !state.pair)) { showToast('Link your friend and share this alarm before choosing both must finish.'); return; }
+  const alarm = { id: shareWithPartner && state.pair ? `pair:${state.pair.id}` : editingAlarmId || id(), time, weekdays: [...selectedDays], oneTimeAt, exerciseId, target, enabled: true, shareWithPartner, completionMode };
   const existingIndex = state.alarms.findIndex(item => item.id === editingAlarmId);
   if (existingIndex >= 0) state.alarms[existingIndex] = alarm; else state.alarms.push(alarm);
   saveState();
+  if (shareWithPartner && state.pair) {
+    void publishSharedAlarm(state.pair.id, alarm).catch(error => showToast(`Could not sync alarm: ${error.message}`));
+  }
   modalRoot.innerHTML = '';
   activeView = 'home';
   render();
@@ -906,9 +982,9 @@ function clickAction(target) {
   else if (action === 'open-alarm-form') openAlarmForm();
   else if (action === 'edit-alarm' && alarm) openAlarmForm(alarm);
   else if (action === 'delete-alarm' && alarm) {
-    if (window.confirm(`Delete the ${alarm.time} alarm?`)) { state.alarms = state.alarms.filter(item => item.id !== alarm.id); if (ringingAlarm?.id === alarm.id) { stopRingtone(); ringingAlarm = null; ringBannerVisible = false; safeRemove('wakebattle:pending'); modalRoot.innerHTML = ''; } saveState(); renderAlarmsPage(); showToast('Alarm deleted.'); }
+    if (window.confirm(`Delete the ${alarm.time} alarm?`)) { state.alarms = state.alarms.filter(item => item.id !== alarm.id); if (alarm.shareWithPartner && state.pair) void removeSharedAlarm(state.pair.id).catch(error => showToast(`Could not sync alarm deletion: ${error.message}`)); if (ringingAlarm?.id === alarm.id) { stopRingtone(); ringingAlarm = null; ringBannerVisible = false; safeRemove('wakebattle:pending'); modalRoot.innerHTML = ''; } saveState(); renderAlarmsPage(); showToast('Alarm deleted.'); }
   } else if (action === 'toggle-alarm' && alarm) {
-    alarm.enabled = actionButton.checked; saveState(); renderAlarmsPage(); showToast(alarm.enabled ? 'Alarm is on.' : 'Alarm is off.');
+    alarm.enabled = actionButton.checked; if (alarm.shareWithPartner && state.pair) void publishSharedAlarm(state.pair.id, alarm).catch(error => showToast(`Could not sync alarm: ${error.message}`)); saveState(); renderAlarmsPage(); showToast(alarm.enabled ? 'Alarm is on.' : 'Alarm is off.');
   } else if (action === 'toggle-day') {
     const day = Number(actionButton.dataset.day);
     selectedDays = selectedDays.includes(day) ? selectedDays.filter(item => item !== day) : [...selectedDays, day];
@@ -926,6 +1002,14 @@ function clickAction(target) {
   else if (action === 'camera-stop') pauseCameraSession();
   else if (action === 'camera-to-manual') switchCameraToManual();
   else if (action === 'install-app') void installApp();
+  else if (action === 'create-pair') void createPairForDevice();
+  else if (action === 'join-pair') void joinPairForDevice();
+  else if (action === 'copy-pair' && state.pair) void navigator.clipboard?.writeText(state.pair.id).then(() => showToast('Invite code copied.')).catch(() => showToast(`Invite code: ${state.pair.id}`));
+  else if (action === 'leave-pair' && state.pair) {
+    if (window.confirm('Unlink this device from the shared WakeBattle pair?')) {
+      pairUnsubscribe?.(); pairUnsubscribe = null; state.alarms = state.alarms.filter(item => !item.shareWithPartner); state.pair = null; saveState(); render(); showToast('This device is unlinked.');
+    }
+  }
   else if (action === 'rep-up') incrementRep(1);
   else if (action === 'rep-down') incrementRep(-1);
   else if (action === 'toggle-hold') activeSession?.started ? pauseHold() : resumeHold();
@@ -962,7 +1046,7 @@ document.addEventListener('submit', event => {
 document.addEventListener('change', event => {
   if (event.target.matches('[data-action="toggle-alarm"]')) {
     const alarm = state.alarms.find(item => item.id === event.target.dataset.id);
-    if (alarm) { alarm.enabled = event.target.checked; saveState(); renderAlarmsPage(); showToast(alarm.enabled ? 'Alarm is on.' : 'Alarm is off.'); }
+    if (alarm) { alarm.enabled = event.target.checked; if (alarm.shareWithPartner && state.pair) void publishSharedAlarm(state.pair.id, alarm).catch(error => showToast(`Could not sync alarm: ${error.message}`)); saveState(); renderAlarmsPage(); showToast(alarm.enabled ? 'Alarm is on.' : 'Alarm is off.'); }
   }
   else if (event.target.matches('[data-action="toggle-sound"]')) { state.settings.sound = event.target.checked; saveState(); if (!state.settings.sound) stopRingtone(); showToast(event.target.checked ? 'Alarm sound enabled.' : 'Alarm sound muted.'); }
   else if (event.target.id === 'alarmExercise') {
@@ -1017,6 +1101,7 @@ window.addEventListener('storage', event => {
 });
 
 render();
+if (state.pair) attachPairSync();
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   deferredInstallPrompt = event;
@@ -1034,3 +1119,4 @@ try {
 } catch { /* storage may be disabled; alarms still work during this session */ }
 setInterval(tick, 500);
 void registerAppUpdates();
+

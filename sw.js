@@ -19,7 +19,7 @@ const SHELL_ASSETS = [
   '/public/editorial/quote-lifting.png',
   '/public/editorial/dumbbells-dark.png',
   '/public/editorial/gym-dumbbells.png',
-  '/src/app.js?v=dev',
+  '/public/app.bundle.js?v=dev',
   '/src/core.js',
   '/src/motion.js',
   '/src/camera.js',

@@ -5,13 +5,18 @@
   "type": "module",
   "description": "YOU VS YOU — a personal morning challenge app",
   "scripts": {
-    "start": "node server.mjs",
+    "start": "node scripts/build-client.mjs && node server.mjs",
+    "build:client": "node scripts/build-client.mjs",
     "build:pages": "node scripts/build-pages.mjs",
     "publish:watch": "node scripts/publish-watch.mjs",
     "test": "node --test",
     "verify:model": "node scripts/verify-model.mjs"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "1.4.0"
+    "@mediapipe/tasks-vision": "1.4.0",
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

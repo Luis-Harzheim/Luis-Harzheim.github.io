@@ -1,6 +1,10 @@
 const VISION_MODULE = '/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
 const WASM_DIRECTORY = '/node_modules/@mediapipe/tasks-vision/wasm';
 const MODEL_PATH = '/public/models/pose_landmarker_lite.task';
+const SKELETON_LINKS = [
+  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24],
+  [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [28, 30], [30, 32],
+];
 
 function stopTracks(stream) {
   stream?.getTracks?.().forEach(track => { try { track.stop(); } catch { /* continue releasing the remaining tracks */ } });
@@ -9,6 +13,35 @@ function stopTracks(stream) {
 function clearPoseOverlay(canvas) {
   if (!canvas) return;
   canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawPoseOverlay(canvas, landmarks, width, height) {
+  if (!canvas || !width || !height) return;
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.clearRect(0, 0, width, height);
+  if (!Array.isArray(landmarks)) return;
+  const point = index => {
+    const p = landmarks[index];
+    return p && (p.visibility ?? 1) >= 0.45 && Number.isFinite(p.x) && Number.isFinite(p.y)
+      ? { x: p.x * width, y: p.y * height } : null;
+  };
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.lineWidth = Math.max(3, width * 0.007);
+  context.strokeStyle = 'rgba(116, 224, 153, .92)';
+  for (const [a, b] of SKELETON_LINKS) {
+    const first = point(a), last = point(b);
+    if (!first || !last) continue;
+    context.beginPath(); context.moveTo(first.x, first.y); context.lineTo(last.x, last.y); context.stroke();
+  }
+  context.fillStyle = '#f6f1e8';
+  for (let index = 11; index <= 32; index += 1) {
+    const p = point(index);
+    if (!p) continue;
+    context.beginPath(); context.arc(p.x, p.y, Math.max(3, width * 0.008), 0, Math.PI * 2); context.fill();
+  }
 }
 
 export function createPoseCamera({ video, canvas, onPose = () => {}, onStatus = () => {}, loadVision = () => import(VISION_MODULE), now = () => performance.now() }) {
@@ -71,7 +104,7 @@ export function createPoseCamera({ video, canvas, onPose = () => {}, onStatus = 
       const result = landmarker.detectForVideo(video, timestamp);
       const landmarks = result.landmarks?.[0] ?? null;
       const worldLandmarks = result.worldLandmarks?.[0] ?? null;
-      clearPoseOverlay(canvas);
+      drawPoseOverlay(canvas, landmarks, video.videoWidth, video.videoHeight);
       onPose(landmarks, worldLandmarks, timestamp, video.videoWidth / video.videoHeight);
     } catch (error) {
       onStatus('tracking-error', error);
