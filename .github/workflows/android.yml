@@ -59,3 +59,4 @@ jobs:
           prerelease: true
           files: android/app/build/outputs/apk/debug/app-debug.apk
           overwrite_files: true
+
